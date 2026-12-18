@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Apex Circuit 3D — 網頁 3D 多人賽道競速</title>
+  <meta name="description" content="免安裝！開啟網頁即可單人競速或開房間邀請朋友 2～6 人即時連線飆車，支援電腦鍵盤與手機觸控。" />
+  <meta property="og:title" content="Apex Circuit 3D — 網頁 3D 多人賽道競速" />
+  <meta property="og:description" content="點擊邀請連結立刻加入房間！甩尾充能、氮氣衝刺、2～6 人即時連線競速。" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- 主選單 -->
+  <div id="menu-overlay" class="overlay visible">
+    <div class="menu-card">
+      <div class="brand-badge">MOTORSPORT CIRCUIT</div>
+      <h1 class="game-title">APEX CIRCUIT <span>3D</span></h1>
+      <p class="subtitle">現代都市專業賽道競速 — 支援單人 AI 挑戰與 2～6 人即時開房連線</p>
+
+      <div class="mode-tabs" id="mode-tabs">
+        <button data-tab="single" class="active">單人競速</button>
+        <button data-tab="multi">多人開房連線</button>
+      </div>
+
+      <!-- 共用：賽車塗裝 -->
+      <div class="config-group full-width" style="margin-bottom: 16px; text-align: left;">
+        <label>賽車塗裝</label>
+        <div class="color-swatches" id="color-selector">
+          <button data-color="#e11d48" class="swatch active" style="--c:#e11d48" title="競速紅"></button>
+          <button data-color="#2563eb" class="swatch" style="--c:#2563eb" title="寶石藍"></button>
+          <button data-color="#f59e0b" class="swatch" style="--c:#f59e0b" title="冠軍黃"></button>
+          <button data-color="#10b981" class="swatch" style="--c:#10b981" title="翡翠綠"></button>
+          <button data-color="#f8fafc" class="swatch" style="--c:#f8fafc" title="珍珠白"></button>
+          <button data-color="#7c3aed" class="swatch" style="--c:#7c3aed" title="極光紫"></button>
+        </div>
+      </div>
+
+      <!-- 單人分頁 -->
+      <div id="panel-single">
+        <div class="config-grid">
+          <div class="config-group">
+            <label>AI 難度</label>
+            <div class="segmented" id="difficulty-selector">
+              <button data-value="easy">簡單</button>
+              <button data-value="normal" class="active">普通</button>
+              <button data-value="hard">困難</button>
+            </div>
+          </div>
+
+          <div class="config-group">
+            <label>比賽圈數</label>
+            <div class="segmented" id="laps-selector">
+              <button data-value="2">2 圈</button>
+              <button data-value="3" class="active">3 圈</button>
+              <button data-value="5">5 圈</button>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-start" class="primary-btn">開始單人比賽</button>
+      </div>
+
+      <!-- 多人分頁 -->
+      <div id="panel-multi" class="hidden">
+        <div class="mp-form">
+          <div class="config-group">
+            <label for="mp-nickname">你的車手暱稱</label>
+            <input id="mp-nickname" class="text-input" type="text" maxlength="12" placeholder="輸入暱稱（例如：阿明）" />
+          </div>
+
+          <button id="btn-create-room" class="primary-btn">建立新房間（當房主）</button>
+
+          <div class="mp-divider"><span>或輸入房號加入朋友的房間</span></div>
+
+          <div class="join-row">
+            <input id="mp-room-code" class="text-input code-input mono" type="text" maxlength="4" placeholder="4 碼房號" />
+            <button id="btn-join-room" class="accent-btn">加入房間</button>
+          </div>
+
+          <div id="mp-status" class="mp-status hidden"></div>
+        </div>
+      </div>
+
+      <div class="controls-guide">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向鍵：駕駛</div>
+        <div><kbd>Space</kbd>：甩尾（快速充能氮氣）</div>
+        <div><kbd>Shift</kbd>：氮氣加速</div>
+        <div><kbd>C</kbd> 視角 ｜ <kbd>R</kbd> 重置 ｜ <kbd>M</kbd> 靜音</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 多人等待大廳 -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="modal-card lobby-card">
+      <div class="brand-badge">MULTIPLAYER LOBBY</div>
+      <h2>多人競速大廳</h2>
+
+      <div class="room-code-box">
+        <div>
+          <span class="label">房間代碼</span>
+          <strong id="lobby-code" class="room-code-text mono">----</strong>
+        </div>
+        <button id="btn-copy-link" class="accent-btn compact-btn">複製邀請連結</button>
+      </div>
+
+      <div id="lobby-laps-group" class="config-group" style="margin: 14px 0; text-align: left;">
+        <label>比賽圈數（僅房主可調整）</label>
+        <div class="segmented" id="lobby-laps-selector">
+          <button data-value="2">2 圈</button>
+          <button data-value="3" class="active">3 圈</button>
+          <button data-value="5">5 圈</button>
+        </div>
+      </div>
+
+      <div class="roster-header">
+        <span>已加入車手</span>
+        <span id="lobby-count" class="mono accent">1 / 6</span>
+      </div>
+      <ul id="lobby-players" class="player-roster"></ul>
+
+      <div id="lobby-hint" class="lobby-hint">至少需要 2 位玩家才能開始比賽，請分享房間代碼或邀請連結給朋友！</div>
+
+      <div class="modal-actions">
+        <button id="btn-lobby-start" class="primary-btn" disabled>等待其他玩家加入 (1/6)</button>
+        <button id="btn-lobby-leave" class="secondary-btn">離開房間</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 賽事 HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top-left glass-panel">
+      <div class="pos-block">
+        <span class="label">POS</span>
+        <div class="pos-value"><span id="hud-pos">1</span><small>/<span id="hud-total-racers">4</span></small></div>
+      </div>
+      <div class="divider"></div>
+      <div class="lap-block">
+        <span class="label">LAP</span>
+        <div class="lap-value"><span id="hud-lap">1</span><small>/<span id="hud-total-laps">3</span></small></div>
+      </div>
+      <div class="divider"></div>
+      <div class="time-block">
+        <div class="time-row"><span class="label">TIME</span><span id="hud-lap-time" class="mono">00:00.00</span></div>
+        <div class="time-row"><span class="label">BEST</span><span id="hud-best-time" class="mono accent">--:--.--</span></div>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="minimap-panel glass-panel">
+        <canvas id="minimap-canvas" width="180" height="180"></canvas>
+      </div>
+      <div class="quick-actions">
+        <button id="btn-camera" class="icon-btn" title="切換視角 (C)">視角: 追尾</button>
+        <button id="btn-mute" class="icon-btn" title="靜音切換 (M)">音效: 開</button>
+        <button id="btn-hud-pause" class="icon-btn" title="暫停 (Esc)">☰</button>
+      </div>
+    </div>
+
+    <div id="start-lights" class="start-lights hidden">
+      <div class="light-housing">
+        <div class="light-bulb" data-idx="0"></div>
+        <div class="light-bulb" data-idx="1"></div>
+        <div class="light-bulb" data-idx="2"></div>
+        <div class="light-bulb" data-idx="3"></div>
+        <div class="light-bulb" data-idx="4"></div>
+      </div>
+      <div id="countdown-text" class="countdown-text">READY</div>
+    </div>
+
+    <div id="wrong-way" class="wrong-way hidden">⚠ 逆向行駛 — 請掉頭！</div>
+    <div id="toast-banner" class="toast-banner hidden">FINAL LAP!</div>
+
+    <div class="hud-bottom-right glass-panel">
+      <div class="rpm-bar-track">
+        <div id="hud-rpm-fill" class="rpm-bar-fill"></div>
+      </div>
+      <div class="speed-row">
+        <div class="gear-box">
+          <span class="label">GEAR</span>
+          <span id="hud-gear" class="gear-value">1</span>
+        </div>
+        <div class="speed-box">
+          <span id="hud-speed" class="speed-value mono">0</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+      </div>
+      <div class="nitro-row">
+        <span class="label">NITRO</span>
+        <div class="nitro-track">
+          <div id="hud-nitro-fill" class="nitro-fill"></div>
+        </div>
+      </div>
+      <div id="drift-indicator" class="drift-indicator">DRIFT +NITRO</div>
+    </div>
+
+    <!-- 手機／平板多點觸控按鍵 -->
+    <div id="touch-controls" class="touch-controls">
+      <div class="touch-left">
+        <button class="touch-btn steer-btn" data-touch="left">◀</button>
+        <button class="touch-btn steer-btn" data-touch="right">▶</button>
+      </div>
+      <div class="touch-right">
+        <div class="touch-row">
+          <button class="touch-btn nitro-btn" data-touch="nitro">氮氣</button>
+          <button class="touch-btn drift-btn" data-touch="handbrake">甩尾</button>
+        </div>
+        <div class="touch-row">
+          <button class="touch-btn brake-btn" data-touch="brake">煞車</button>
+          <button class="touch-btn gas-btn" data-touch="throttle">油門</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 暫停畫面 -->
+  <div id="pause-overlay" class="overlay">
+    <div class="modal-card">
+      <h2>遊戲已暫停</h2>
+      <div class="modal-actions">
+        <button id="btn-resume" class="primary-btn">繼續比賽</button>
+        <button id="btn-pause-restart" class="secondary-btn">重新開始</button>
+        <button id="btn-pause-menu" class="secondary-btn">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 完賽結算 -->
+  <div id="results-overlay" class="overlay">
+    <div class="modal-card results-card">
+      <div class="brand-badge">RACE FINISHED</div>
+      <h2 id="results-headline">第 1 名 — 冠軍！</h2>
+      <div class="results-summary">
+        <div><span>總時間</span><strong id="res-total-time" class="mono">00:00.00</strong></div>
+        <div><span>最佳單圈</span><strong id="res-best-lap" class="mono">--:--.--</strong></div>
+      </div>
+      <table class="standings-table">
+        <thead>
+          <tr>
+            <th>名次</th>
+            <th>車手</th>
+            <th>完賽時間 / 狀態</th>
+          </tr>
+        </thead>
+        <tbody id="standings-body"></tbody>
+      </table>
+      <div id="results-guest-wait" class="lobby-hint hidden">等待房主帶大家回到大廳開下一局...</div>
+      <div class="modal-actions">
+        <button id="btn-race-again" class="primary-btn">再玩一場</button>
+        <button id="btn-results-menu" class="secondary-btn">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
